@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GIRLISTA.ID | Panel Penjual</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js untuk Diagram Analitik -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brandWhite: '#FFFFFF',
+                        brandCream: '#F5EBE6',
+                        brandBrown: '#4A3728',
+                        brandBrownDark: '#2C1E15',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #F5EBE6; color: #4A3728; }
+        .timbul { box-shadow: 0 4px 20px rgba(74, 55, 40, 0.08); }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- NAVIGATION SIDEBAR/TOPBAR FOR PANEL -->
+    <header class="bg-brandBrown text-brandCream py-4 px-6 flex justify-between items-center shadow-lg">
+        <div class="flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-xl"></i>
+            <span class="font-black tracking-widest text-lg">GIRLISTA PANEL</span>
+        </div>
+        <div class="flex gap-4 text-xs font-bold tracking-wider">
+            <button onclick="switchTab('order')" id="btn-tab-order" class="bg-brandCream text-brandBrown px-4 py-2 rounded">ORDERAN MASUK</button>
+            <button onclick="switchTab('analytics')" id="btn-tab-analytics" class="opacity-60 px-4 py-2 rounded">ANALITIK TOKO</button>
+        </div>
+    </header>
+
+    <!-- CONTENT BODY -->
+    <main class="flex-grow p-4 max-w-4xl w-full mx-auto">
+
+        <!-- ================= TAB: ORDERAN MASUK ================= -->
+        <section id="tab-order" class="tab-content space-y-4">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-xl font-black uppercase tracking-wide">Daftar Antrean Pesanan</h2>
+                <button onclick="loadOrders()" class="text-xs bg-brandBrown text-brandCream px-3 py-1 rounded-full"><i class="fa-solid fa-rotate mr-1"></i> Refresh</button>
+            </div>
+
+            <div id="order-container" class="space-y-4">
+                <!-- Data Realtime ditarik dari LocalStorage -->
+            </div>
+        </section>
+
+        <!-- ================= TAB: ANALITIK ================= -->
+        <section id="tab-analytics" class="tab-content hidden space-y-6">
+            <h2 class="text-xl font-black uppercase tracking-wide mb-2">Performa Penjualan</h2>
+            
+            <!-- Ringkasan Statistik -->
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-brandWhite p-4 rounded-xl timbul border border-brandBrown/10 text-center">
+                    <p class="text-xs font-bold text-brandBrown/60 uppercase">Total Orderan</p>
+                    <p id="stat-total-orders" class="text-3xl font-black mt-1 text-brandBrown">0</p>
+                </div>
+                <div class="bg-brandWhite p-4 rounded-xl timbul border border-brandBrown/10 text-center">
+                    <p class="text-xs font-bold text-brandBrown/60 uppercase">Total Pendapatan</p>
+                    <p id="stat-total-revenue" class="text-xl font-black mt-2 text-emerald-700">Rp 0</p>
+                </div>
+            </div>
+
+            <!-- Visualisasi Grafik -->
+            <div class="bg-brandWhite p-4 rounded-xl timbul border border-brandBrown/10">
+                <h3 class="text-xs font-bold uppercase mb-4 text-brandBrown/80"><i class="fa-solid fa-chart-line mr-1"></i> Grafik Pendapatan Harian</h3>
+                <div class="w-full h-64">
+                    <canvas id="analyticsChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- STRUK MODAL / RECEIPT POPUP -->
+    <div id="receipt-modal" class="fixed inset-0 bg-black/50 hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white text-black p-6 rounded-lg max-w-sm w-full font-mono text-xs shadow-2xl space-y-3">
+            <div class="text-center border-b border-dashed border-gray-400 pb-3">
+                <h3 class="font-bold text-sm tracking-widest">GIRLISTA.ID</h3>
+                <p>Knit Pants Premium Collection</p>
+                <p id="receipt-date"></p>
+            </div>
+            <div class="space-y-1">
+                <p>ID Transaksi: <span id="receipt-id" class="font-bold"></span></p>
+                <p>Pelanggan: <span id="receipt-cust"></span></p>
+                <p>No HP: <span id="receipt-phone"></span></p>
+                <p>Alamat: <span id="receipt-addr"></span></p>
+            </div>
+            <div class="border-b border-dashed border-gray-400 my-2"></div>
+            <div id="receipt-items" class="space-y-1">
+                <!-- Diisi via JS -->
+            </div>
+            <div class="border-b border-dashed border-gray-400 my-2"></div>
+            <div class="flex justify-between font-bold text-sm">
+                <span>TOTAL AKHIR:</span>
+                <span id="receipt-total"></span>
+            </div>
+            <div class="text-center pt-4">
+                <p class="font-bold mb-2">Metode: <span id="receipt-pay"></span></p>
+                <button onclick="closeReceipt()" class="w-full bg-brandBrown text-brandCream py-2 rounded font-sans font-bold tracking-wider uppercase text-[10px]">Tutup Struk</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCRIPT UTAMA PANEL PENJUAL -->
+    <script>
+        let myChart = null;
+
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+
+            const tabOrder = document.getElementById('btn-tab-order');
+            const tabAnalytics = document.getElementById('btn-tab-analytics');
+
+            if (tab === 'order') {
+                tabOrder.classList.add('bg-brandCream', 'text-brandBrown'); tabOrder.classList.remove('opacity-60');
+                tabAnalytics.classList.add('opacity-60'); tabAnalytics.classList.remove('bg-brandCream', 'text-brandBrown');
+                loadOrders();
+            } else {
+                tabAnalytics.classList.add('bg-brandCream', 'text-brandBrown'); tabAnalytics.classList.remove('opacity-60');
+                tabOrder.classList.add('opacity-60'); tabOrder.classList.remove('bg-brandCream', 'text-brandBrown');
+                loadAnalytics();
+            }
+        }
+
+        function loadOrders() {
+            const container = document.getElementById('order-container');
+            const orders = JSON.parse(localStorage.getItem('girlista_orders')) || [];
+
+            if(orders.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-brandWhite p-8 rounded-xl text-center border border-brandBrown/10 timbul text-sm font-light text-brandBrown/50">
+                        Belum ada pesanan masuk dari website pembeli.
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = '';
+            orders.forEach((order, index) => {
+                let itemsListHtml = '';
+                order.items.forEach(item => {
+                    itemsListHtml += `
+                        <div class="border-l-2 border-brandBrown pl-2 text-xs">
+                            <span class="font-bold text-brandBrown">${item.name}</span> — Size: <span class="font-bold">${item.size}</span> | Warna: <span class="font-bold">${item.color}</span> | Qty: <span class="font-bold">${item.qty}</span>
+                            ${item.note ? `<p class="text-[10px] text-brandBrown/60 italic">Keterangan: "${item.note}"</p>` : ''}
+                        </div>
+                    `;
+                });
+
+                container.innerHTML += `
+                    <div class="bg-brandWhite p-4 rounded-xl timbul border border-brandBrown/10 flex flex-col justify-between gap-4">
+                        <div class="space-y-2">
+                            <div class="flex justify-between items-center border-b border-brandBrown/5 pb-1">
+                                <span class="text-xs font-mono font-bold bg-brandCream px-2 py-0.5 rounded text-brandBrown">${order.id}</span>
+                                <span class="text-[11px] font-bold text-brandBrown/50">${order.date}</span>
+                            </div>
+                            <div class="text-xs">
+                                <p class="font-bold text-sm mb-0.5">${order.customer.name} (${order.customer.phone})</p>
+                                <p class="text-brandBrown/70 font-light">${order.customer.address}</p>
+                            </div>
+                            <div class="space-y-1.5 py-1">
+                                ${itemsListHtml}
+                            </div>
+                            <div class="flex justify-between items-center text-xs pt-1 border-t border-brandBrown/5">
+                                <span>Bayar: <strong class="text-brandBrown">${order.paymentMethod}</strong></span>
+                                <span class="font-black text-sm text-brandBrown">Rp ${order.total.toLocaleString('id-ID')}</span>
+                            </div>
+                        </div>
+                        <button onclick="approveOrder(${index})" class="w-full bg-brandBrown text-brandCream py-2 rounded font-bold text-xs uppercase tracking-wider hover:bg-brandBrownDark">Setujui & Cetak Struk</button>
+                    </div>
+                `;
+            });
+        }
+
+        function approveOrder(index) {
+            const orders = JSON.parse(localStorage.getItem('girlista_orders')) || [];
+            const selectedOrder = orders[index];
+
+            // Setup Data Struk Digital
+            document.getElementById('receipt-date').innerText = selectedOrder.date;
+            document.getElementById('receipt-id').innerText = selectedOrder.id;
+            document.getElementById('receipt-cust').innerText = selectedOrder.customer.name;
+            document.getElementById('receipt-phone').innerText = selectedOrder.customer.phone;
+            document.getElementById('receipt-addr').innerText = selectedOrder.customer.address;
+            document.getElementById('receipt-pay').innerText = selectedOrder.paymentMethod;
+            document.getElementById('receipt-total').innerText = "Rp " + selectedOrder.total.toLocaleString('id-ID');
+
+            const itemContainer = document.getElementById('receipt-items');
+            itemContainer.innerHTML = '';
+            selectedOrder.items.forEach(item => {
+                itemContainer.innerHTML += `
+                    <div class="flex justify-between">
+                        <span>${item.name} (${item.size}/${item.color}) x${item.qty}</span>
+                        <span>Rp ${(item.price * item.qty).toLocaleString('id-ID')}</span>
+                    </div>
+                `;
+            });
+
+            document.getElementById('receipt-modal').classList.remove('hidden');
+        }
+
+        function closeReceipt() {
+            document.getElementById('receipt-modal').classList.add('hidden');
+        }
+
+        function loadAnalytics() {
+            const orders = JSON.parse(localStorage.getItem('girlista_orders')) || [];
+            document.getElementById('stat-total-orders').innerText = orders.length;
+
+            let grandTotal = 0;
+            orders.forEach(o => grandTotal += o.total);
+            document.getElementById('stat-total-revenue').innerText = "Rp " + grandTotal.toLocaleString('id-ID');
+
+            // Render Chart.js Mockup Berbasis Jumlah Pesanan Terkini
+            const ctx = document.getElementById('analyticsChart').getContext('2d');
+            if (myChart) { myChart.destroy(); }
+
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
+                    datasets: [{
+                        label: 'Pendapatan (Rupiah)',
+                        data: [135000, 270000, grandTotal > 0 ? grandTotal : 90000, 180000, 225000, 450000, 315000],
+                        borderColor: '#4A3728',
+                        backgroundColor: 'rgba(74, 55, 40, 0.1)',
+                        borderWidth: 2,
+                        tension: 0.3,
+                        fill: true
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        // Inisialisasi awal saat panel diakses
+        window.onload = function() {
+            loadOrders();
+        };
+    </script>
+</body>
+</html>
